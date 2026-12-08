@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hype Machine — 3D Studio Preview</title>
+  <style>
+    :root {
+      --bg: #f1f2f5;
+      --surface: rgba(255, 255, 255, 0.92);
+      --ink: #111111;
+      --muted: #62666d;
+      --line: rgba(17, 17, 17, 0.11);
+      --accent: #111111;
+      --accent-ink: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #f8f9fb 0%, #eff1f4 64%, #e2e5eb 100%);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud-card {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 24px rgba(17, 17, 17, 0.06);
+      max-width: 240px;
+    }
+
+    .hud-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      line-height: 1.2;
+    }
+
+    .hud-sub {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .controls-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(17, 17, 17, 0.06);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .bottom-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 520px;
+    }
+
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--line);
+      box-shadow: 0 10px 28px rgba(17, 17, 17, 0.08);
+      width: 100%;
+    }
+
+    .mode-btn {
+      flex: 1;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      padding: 9px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.22s ease, color 0.22s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.78);
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(17, 17, 17, 0.06);
+      text-align: center;
+    }
+
+    .toast {
+      position: fixed;
+      top: 118px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 20;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(17, 17, 17, 0.88);
+      color: #ffffff;
+      font-size: 11.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="hud-card">
+    <div class="hud-title">HYPE MACHINE</div>
+    <div class="hud-sub">Scatola 22×22 · Tabellone 4×(20×20) · Carte · Dadi</div>
+  </div>
+
+  <div class="controls-right">
+    <button id="btn-open-box" class="btn">Apri Scatola</button>
+    <button id="btn-draw-card" class="btn">Estrai Carta</button>
+    <button id="btn-flip-card" class="btn">Gira Carta</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="bottom-dock">
+    <div class="mode-bar">
+      <button class="mode-btn active" data-mode="set">Set Completo</button>
+      <button class="mode-btn" data-mode="box">Scatola</button>
+      <button class="mode-btn" data-mode="board">Tabellone</button>
+      <button class="mode-btn" data-mode="cards">Carte &amp; Dadi</button>
+    </div>
+    <div class="hint">1 dito: ruota · 2 dita: sposta o zooma · Tocca i dadi per lanciarli</div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const container = document.getElementById('canvas-wrap');
+    const toastEl = document.getElementById('toast');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2100);
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = clamp01((x - edge0) / (edge1 - edge0));
+      return t * t * (3 - 2 * t);
+    }
+
+    function damp(current, target, lambda, dt) {
+      return THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.position.set(15.5, 14.0, 19.5);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.rotateSpeed = 0.82;
+    controls.zoomSpeed = 0.88;
+    controls.panSpeed = 0.78;
+    controls.minDistance = 7;
+    controls.maxDistance = 42;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.target.set(0, 1.35, 0);
+    controls.update();
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.68;
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd8dce3, 0.9);
+    hemiLight.position.set(0, 25, 0);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfffdf9, 1.5);
+    keyLight.position.set(11, 20, 13);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 55;
+    const d = 15;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.03;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe6ecf5, 0.56);
+    fillLight.position.set(-12, 10, -10);
+    scene.add(fillLight);
+
+    function createStudioTableTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createRadialGradient(512, 512, 40, 512, 512, 512);
+      grad.addColorStop(0, '#f7f8fa');
+      grad.addColorStop(0.55, '#eef0f4');
+      grad.addColorStop(1, '#e0e3ea');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      const img = ctx.getImageData(0, 0, 1024, 1024);
+      const data = img.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const n = (Math.random() - 0.5) * 6;
+        data[i] = Math.min(255, Math.max(0, data[i] + n));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + n));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + n));
+      }
+      ctx.putImageData(img, 0, 0);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const tableMat = new THREE.MeshStandardMaterial({
+      map: createStudioTableTexture(),
+      roughness: 0.9,
+      metalness: 0.02
+    });
+    const tableMesh = new THREE.Mesh(new THREE.CircleGeometry(34, 96), tableMat);
+    tableMesh.rotation.x = -Math.PI / 2;
+    tableMesh.position.y = 0;
+    tableMesh.receiveShadow = true;
+    scene.add(tableMesh);
+
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const loader = new THREE.TextureLoader();
+
+    function loadSharpTexture(url, fallbackFn) {
+      return new Promise((resolve) => {
+        loader.load(
+          url,
+          (tex) => {
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = Math.min(maxAniso, 16);
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.needsUpdate = true;
+            resolve(tex);
+          },
+          undefined,
+          () => {
+            showToast(`Asset ${url} non trovato: uso anteprima`);
+            resolve(fallbackFn());
+          }
+        );
+      });
+    }
+
+    function makeFallbackBoxTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1b1d24';
+      ctx.fillRect(0, 0, 1024, 1024);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(256, 256, 512, 512);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HYPE MACHINE', 512, 520);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeFallbackBoardTex() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 1024;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8f9fb';
+      ctx.fillRect(0, 0, 1024, 1024);
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(24, 24, 976, 976);
+      for (let i = 1; i < 6; i++) {
+        ctx.beginPath();
+        ctx.moveTo(24 + (976 / 6) * i, 24);
+        ctx.lineTo(24 + (976 / 6) * i, 1000);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(24, 24 + (976 / 6) * i);
+        ctx.lineTo(1000, 24 + (976 / 6) * i);
+        ctx.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    function makeFallbackCardTex(label, dark) {
+      const c = document.createElement('canvas');
+      c.width = 600;
+      c.height = 880;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = dark ? '#121316' : '#ffffff';
+      ctx.fillRect(0, 0, 600, 880);
+      ctx.strokeStyle = dark ? '#ffffff' : '#111111';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(28, 28, 544, 824);
+      ctx.fillStyle = dark ? '#ffffff' : '#111111';
+      ctx.font = 'bold 42px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 300, 450);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+
+    // Ritaglio geometrico coerente della fustella: quadrato centrale = faccia principale, alette attorno = fasce laterali
+    function cropFustellaRegion(imgSource, sxNorm, syNorm, swNorm, shNorm, targetW, targetH, rotateDeg = 0) {
+      const c = document.createElement('canvas');
+      c.width = targetW;
+      c.height = targetH;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      const iw = imgSource.width || imgSource.videoWidth || 1024;
+      const ih = imgSource.height || imgSource.videoHeight || 1024;
+
+      const clampedSx = Math.max(0, Math.min(iw - 2, sxNorm * iw));
+      const clampedSy = Math.max(0, Math.min(ih - 2, syNorm * ih));
+      const clampedSw = Math.max(2, Math.min(iw - clampedSx, swNorm * iw));
+      const clampedSh = Math.max(2, Math.min(ih - clampedSy, shNorm * ih));
+
+      ctx.save();
+      ctx.translate(targetW / 2, targetH / 2);
+      if (rotateDeg !== 0) ctx.rotate((rotateDeg * Math.PI) / 180);
+      ctx.drawImage(
+        imgSource,
+        clampedSx,
+        clampedSy,
+        clampedSw,
+        clampedSh,
+        -targetW / 2,
+        -targetH / 2,
+        targetW,
+        targetH
+      );
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(maxAniso, 16);
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      return tex;
+    }
+
+    const [boxTex, boardTex, cardFrontTex, cardBackTex] = await Promise.all([
+      loadSharpTexture('scatola.jpg', makeFallbackBoxTex),
+      loadSharpTexture('tabellone.jpg', makeFallbackBoardTex),
+      loadSharpTexture('carta_fronte.jpg', () => makeFallbackCardTex('HYPE CARD', false)),
+      loadSharpTexture('carta_retro.jpg', () => makeFallbackCardTex('HYPE MACHINE', true))
+    ]);
+
+    const BOX_W = 8.8;
+    const BOX_D = 8.8;
+    const BASE_H = 1.65;
+    const LID_H = 1.15;
+    const WALL_T = 0.14;
+
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    // --- 1. SCATOLA CON FUSTELLA CENTRALE + ALETTE LATERALI ---
+    const boxGroup = new THREE.Group();
+    rootGroup.add(boxGroup);
+
+    const innerCardMat = new THREE.MeshStandardMaterial({
+      color: 0xf5f6f8,
+      roughness: 0.78,
+      metalness: 0.02
+    });
+
+    // Quadrato centrale più ampio (la faccia principale della fustella) e fasce laterali adiacenti
+    const centerSize = 0.48;
+    const centerX = (1 - centerSize) / 2;
+    const centerY = (1 - centerSize) / 2;
+    const flapThick = 0.085;
+
+    const lidTopMat = new THREE.MeshStandardMaterial({
+      map: cropFustellaRegion(boxTex.image, centerX, centerY, centerSize, centerSize, 1536, 1536, 0),
+      roughness: 0.42,
+      metalness: 0.04
+    });
+
+    // +X (destra), -X (sinistra), +Z (fronte), -Z (retro) rispetto al quadrato centrale
+    const sideMats = [
+      new THREE.MeshStandardMaterial({
+        map: cropFustellaRegion(boxTex.image, centerX + centerSize, centerY, flapThick, centerSize, 1536, 384, -90),
+        roughness: 0.48,
+        metalness: 0.04
+      }),
+      new THREE.MeshStandardMaterial({
+        map: cropFustellaRegion(boxTex.image, centerX - flapThick, centerY, flapThick, centerSize, 1536, 384, 90),
+        roughness: 0.48,
+        metalness: 0.04
+      }),
+      new THREE.MeshStandardMaterial({
+        map: cropFustellaRegion(boxTex.image, centerX, centerY + centerSize, centerSize, flapThick, 1536, 384, 0),
+        roughness: 0.48,
+        metalness: 0.04
+      }),
+      new THREE.MeshStandardMaterial({
+        map: cropFustellaRegion(boxTex.image, centerX, centerY - flapThick, centerSize, flapThick, 1536, 384, 180),
+        roughness: 0.48,
+        metalness: 0.04
+      })
+    ];
+
+    const baseGroup = new THREE.Group();
+    baseGroup.position.y = BASE_H / 2;
+    boxGroup.add(baseGroup);
+
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(BOX_W, WALL_T, BOX_D), innerCardMat);
+    floorMesh.position.y = -BASE_H / 2 + WALL_T / 2;
+    floorMesh.castShadow = true;
+    floorMesh.receiveShadow = true;
+    baseGroup.add(floorMesh);
+
+    const wallZPos = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T),
+      [innerCardMat, innerCardMat, innerCardMat, innerCardMat, sideMats[2], innerCardMat]
+    );
+    wallZPos.position.set(0, 0, BOX_D / 2 - WALL_T / 2);
+    wallZPos.castShadow = true;
+    wallZPos.receiveShadow = true;
+    baseGroup.add(wallZPos);
+
+    const wallZNeg = new THREE.Mesh(
+      new THREE.BoxGeometry(BOX_W, BASE_H, WALL_T),
+      [innerCardMat, innerCardMat, innerCardMat, innerCardMat, innerCardMat, sideMats[3]]
+    );
+    wallZNeg.position.set(0, 0, -BOX_D / 2 + WALL_T / 2);
+    wallZNeg.castShadow = true;
+    wallZNeg.receiveShadow = true;
+    baseGroup.add(wallZNeg);
+
+    const wallXPos = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      [sideMats[0], innerCardMat, innerCardMat, innerCardMat, innerCardMat, innerCardMat]
+    );
+    wallXPos.position.set(BOX_W / 2 - WALL_T / 2, 0, 0);
+    wallXPos.castShadow = true;
+    wallXPos.receiveShadow = true;
+    baseGroup.add(wallXPos);
+
+    const wallXNeg = new THREE.Mesh(
+      new THREE.BoxGeometry(WALL_T, BASE_H, BOX_D - WALL_T * 2),
+      [innerCardMat, sideMats[1], innerCardMat, innerCardMat, innerCardMat, innerCardMat]
+    );
+    wallXNeg.position.set(-BOX_W / 2 + WALL_T / 2, 0, 0);
+    wallXNeg.castShadow = true;
+    wallXNeg.receiveShadow = true;
+    baseGroup.add(wallXNeg);
+
+    const LID_W = BOX_W + 0.08;
+    const LID_D = BOX_D + 0.08;
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, BASE_H + LID_H, -LID_D / 2);
+    boxGroup.add(lidPivot);
+
+    const lidBody = new THREE.Group();
+    lidBody.position.set(0, -LID_H / 2, LID_D / 2);
+    lidPivot.add(lidBody);
+
+    const lidMaterials = [
+      sideMats[0],
+      sideMats[1],
+      lidTopMat,
+      innerCardMat,
+      sideMats[2],
+      sideMats[3]
+    ];
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(LID_W, LID_H, LID_D), lidMaterials);
+    lidMesh.castShadow = true;
+    lidMesh.receiveShadow = true;
+    lidBody.add(lidMesh);
+
+    // --- 2. TABELLONE 40x40 CM IN 4 QUADRANTI DA 20x20 CM (DENTRO LA SCATOLA ALL'AVVIO) ---
+    const QUAD_SIZE = 3.92;
+    const PANEL_H = 0.09;
+    const boardGroup = new THREE.Group();
+    boardGroup.position.set(0, 0.34, 0);
+    boardGroup.scale.setScalar(0.92);
+    rootGroup.add(boardGroup);
+
+    const quadrants = [];
+    const quadOffsets = [
+      { key: 'nw', u0: 0, u1: 0.5, v0: 0.5, v1: 1.0, x: -QUAD_SIZE / 2, z: -QUAD_SIZE / 2 },
+      { key: 'ne', u0: 0.5, u1: 1.0, v0: 0.5, v1: 1.0, x: QUAD_SIZE / 2, z: -QUAD_SIZE / 2 },
+      { key: 'sw', u0: 0, u1: 0.5, v0: 0.0, v1: 0.5, x: -QUAD_SIZE / 2, z: QUAD_SIZE / 2 },
+      { key: 'se', u0: 0.5, u1: 1.0, v0: 0.0, v1: 0.5, x: QUAD_SIZE / 2, z: QUAD_SIZE / 2 }
+    ];
+
+    quadOffsets.forEach((q, idx) => {
+      const qTex = boardTex.clone();
+      qTex.needsUpdate = true;
+      qTex.repeat.set(0.5, 0.5);
+      qTex.offset.set(q.u0, q.v0);
+      qTex.anisotropy = Math.min(maxAniso, 16);
+
+      const topFaceMat = new THREE.MeshStandardMaterial({
+        map: qTex,
+        roughness: 0.55,
+        metalness: 0.02
+      });
+      const edgeMat = new THREE.MeshStandardMaterial({
+        color: 0xe6e8ec,
+        roughness: 0.75
+      });
+
+      const panelMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(QUAD_SIZE, PANEL_H, QUAD_SIZE),
+        [edgeMat, edgeMat, topFaceMat, edgeMat, edgeMat, edgeMat]
+      );
+      panelMesh.position.set(0, idx * (PANEL_H + 0.015), 0);
+      panelMesh.castShadow = true;
+      panelMesh.receiveShadow = true;
+      boardGroup.add(panelMesh);
+
+      quadrants.push({
+        mesh: panelMesh,
+        index: idx,
+        openPos: new THREE.Vector3(q.x, PANEL_H / 2 + 0.01, q.z)
+      });
+    });
+
+    // --- 3. CARTE ---
+    const cardsGroup = new THREE.Group();
+    cardsGroup.position.set(-1.5, 0.54, -1.2);
+    cardsGroup.scale.setScalar(0.65);
+    rootGroup.add(cardsGroup);
+
+    const CARD_W = 1.65;
+    const CARD_D = 2.42;
+    const CARD_H = 0.035;
+
+    const cardFrontMat = new THREE.MeshStandardMaterial({
+      map: cardFrontTex,
+      roughness: 0.45,
+      metalness: 0.03
+    });
+    const cardBackMat = new THREE.MeshStandardMaterial({
+      map: cardBackTex,
+      roughness: 0.45,
+      metalness: 0.03
+    });
+    const cardEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.65
+    });
+
+    const cardMeshes = [];
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(CARD_W, CARD_H, CARD_D),
+        [cardEdgeMat, cardEdgeMat, cardFrontMat, cardBackMat, cardEdgeMat, cardEdgeMat]
+      );
+      m.position.set(0, i * 0.038, 0);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      cardsGroup.add(m);
+      cardMeshes.push(m);
+    }
+
+    // --- 4. DADI IN VETRO TRASPARENTE CRISTALLINO ---
+    const diceGroup = new THREE.Group();
+    diceGroup.position.set(1.6, 0.54, 1.4);
+    diceGroup.scale.setScalar(0.65);
+    rootGroup.add(diceGroup);
+
+    function createTransparentPipTexture(number) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, 492, 492);
+
+      const coords = {
+        1: [[256, 256]],
+        2: [[150, 150], [362, 362]],
+        3: [[140, 140], [256, 256], [372, 372]],
+        4: [[150, 150], [362, 150], [150, 362], [362, 362]],
+        5: [[150, 150], [362, 150], [256, 256], [150, 362], [362, 362]],
+        6: [[155, 135], [357, 135], [155, 256], [357, 256], [155, 377], [357, 377]]
+      }[number];
+
+      for (const [px, py] of coords) {
+        ctx.fillStyle = 'rgba(18, 22, 30, 0.88)';
+        ctx.beginPath();
+        ctx.arc(px, py, number === 1 ? 46 : 33, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const crystalGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdff0ff,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.04,
+      metalness: 0.0,
+      transmission: 0.9,
+      thickness: 1.4,
+      ior: 1.54,
+      reflectivity: 1.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      depthWrite: false
+    });
+
+    function createCrystalDie(startX, startZ) {
+      const dieContainer = new THREE.Group();
+      dieContainer.position.set(startX, 0.48, startZ);
+
+      const coreMesh = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), crystalGlassMat);
+      coreMesh.castShadow = true;
+      dieContainer.add(coreMesh);
+
+      const edgesGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.952, 0.952, 0.952));
+      const edgesLine = new THREE.LineSegments(
+        edgesGeo,
+        new THREE.LineBasicMaterial({ color: 0x8ea4be, transparent: true, opacity: 0.55 })
+      );
+      dieContainer.add(edgesLine);
+
+      const faceOrder = [3, 4, 1, 6, 2, 5];
+      const pipMats = faceOrder.map((num) => new THREE.MeshBasicMaterial({
+        map: createTransparentPipTexture(num),
+        transparent: true,
+        depthWrite: false
+      }));
+      const pipOverlay = new THREE.Mesh(new THREE.BoxGeometry(0.962, 0.962, 0.962), pipMats);
+      dieContainer.add(pipOverlay);
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 1.05, 1.05),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitMesh.userData.parentDie = dieContainer;
+      dieContainer.add(hitMesh);
+
+      dieContainer.userData = {
+        rolling: false,
+        rollTime: 0,
+        spinVel: new THREE.Vector3(),
+        hitMesh
+      };
+
+      diceGroup.add(dieContainer);
+      return dieContainer;
+    }
+
+    const die1 = createCrystalDie(-0.75, 0.25);
+    const die2 = createCrystalDie(0.75, -0.25);
+
+    // --- STATO E SEQUENZA ORDINATA ---
+    let isBoxOpen = false;
+    let openProgress = 0; // 0 = chiusa/ripiegata dentro, 1 = aperta/schierata
+    let currentMode = 'set';
+    let drawnIndex = -1;
+    let cardFlipped = false;
+
+    const btnOpenBox = document.getElementById('btn-open-box');
+    const btnDrawCard = document.getElementById('btn-draw-card');
+    const btnFlipCard = document.getElementById('btn-flip-card');
+
+    const camGoalPos = new THREE.Vector3(15.5, 14.0, 19.5);
+    const camGoalTarget = new THREE.Vector3(0, 1.35, 0);
+    let transitionCam = false;
+
+    function syncBoxButtonState() {
+      btnOpenBox.classList.toggle('active', isBoxOpen);
+      btnOpenBox.textContent = isBoxOpen ? 'Chiudi Scatola' : 'Apri Scatola';
+    }
+
+    function setViewMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+
+      transitionCam = true;
+      if (mode === 'set') {
+        camGoalPos.set(15.5, 14.0, 19.5);
+        camGoalTarget.set(0, 1.35, 0);
+      } else if (mode === 'box') {
+        camGoalPos.set(10.5, 9.8, 12.2);
+        camGoalTarget.set(0, 1.8, 0);
+      } else if (mode === 'board') {
+        if (!isBoxOpen) {
+          isBoxOpen = true;
+          syncBoxButtonState();
+        }
+        camGoalPos.set(0, 15.5, 11.5);
+        camGoalTarget.set(0, 0.2, 1.5);
+      } else if (mode === 'cards') {
+        if (!isBoxOpen) {
+          isBoxOpen = true;
+          syncBoxButtonState();
+        }
+        camGoalPos.set(7.5, 8.2, 9.5);
+        camGoalTarget.set(2.5, 1.0, 2.5);
+      }
+    }
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+    });
+
+    btnOpenBox.addEventListener('click', () => {
+      isBoxOpen = !isBoxOpen;
+      syncBoxButtonState();
+      if (!isBoxOpen) {
+        drawnIndex = -1;
+        cardFlipped = false;
+      }
+    });
+
+    btnDrawCard.addEventListener('click', () => {
+      if (!isBoxOpen) {
+        isBoxOpen = true;
+        syncBoxButtonState();
+      }
+      drawnIndex = (drawnIndex + 1) % cardMeshes.length;
+      cardFlipped = false;
+      showToast(`Carta estratta #${drawnIndex + 1}`);
+    });
+
+    btnFlipCard.addEventListener('click', () => {
+      if (drawnIndex === -1) drawnIndex = 0;
+      cardFlipped = !cardFlipped;
+    });
+
+    // Lancio dadi al tocco
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      transitionCam = false;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 7) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([die1.userData.hitMesh, die2.userData.hitMesh], false);
+      if (hits.length > 0) {
+        [die1, die2].forEach((die) => {
+          die.userData.rolling = true;
+          die.userData.rollTime = 1.05;
+          die.userData.spinVel.set(
+            (Math.random() * 10 + 6) * (Math.random() > 0.5 ? 1 : -1),
+            (Math.random() * 10 + 6) * (Math.random() > 0.5 ? 1 : -1),
+            (Math.random() * 10 + 6) * (Math.random() > 0.5 ? 1 : -1)
+          );
+        });
+        showToast('Lancio dadi in vetro');
+      }
+    });
+
+    // Loop animazione sequenziale e ordinata
+    const clock = new THREE.Clock();
+
+    const closedBoardPos = new THREE.Vector3(0, 0.34, 0);
+    const openBoardPos = new THREE.Vector3(1.8, 0.08, 4.8);
+    const focusBoardPos = new THREE.Vector3(0, 0.08, 1.8);
+
+    const closedCardsPos = new THREE.Vector3(-1.5, 0.54, -1.2);
+    const openCardsPos = new THREE.Vector3(5.3, 0.08, 2.2);
+
+    const closedDicePos = new THREE.Vector3(1.6, 0.54, 1.4);
+    const openDicePos = new THREE.Vector3(5.3, 0.0, 5.1);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const goalOpen = isBoxOpen ? 1 : 0;
+      openProgress = damp(openProgress, goalOpen, 2.4, dt);
+
+      // Fase 1 (0.0 -> 0.45): apertura ordinata del coperchio
+      const lidPhase = smoothstep(0.0, 0.45, openProgress);
+      lidPivot.rotation.x = THREE.MathUtils.lerp(0, -1.42, lidPhase);
+
+      // Fase 2 (0.25 -> 0.85): spostamento del gruppo e uscita ordinata del tabellone
+      const setPhase = smoothstep(0.25, 0.85, openProgress);
+      const targetRootX = currentMode === 'board' ? 0 : -1.8 * setPhase;
+      const targetRootZ = currentMode === 'board' ? -1.8 * setPhase : 0;
+      rootGroup.position.x = damp(rootGroup.position.x, targetRootX, 5.0, dt);
+      rootGroup.position.z = damp(rootGroup.position.z, targetRootZ, 5.0, dt);
+
+      const destBoardPos = new THREE.Vector3().lerpVectors(
+        closedBoardPos,
+        currentMode === 'board' ? focusBoardPos : openBoardPos,
+        setPhase
+      );
+      const destBoardScale = THREE.MathUtils.lerp(0.92, 1.0, setPhase);
+      boardGroup.position.copy(destBoardPos);
+      boardGroup.scale.setScalar(destBoardScale);
+
+      // Fase 3 (0.45 -> 1.0): apertura dei 4 quadranti del tabellone (20x20 cm ciascuno -> 40x40 cm)
+      const unfoldPhase = smoothstep(0.45, 1.0, openProgress);
+      quadrants.forEach((q, idx) => {
+        const stackedPos = new THREE.Vector3(0, idx * (PANEL_H + 0.015), 0);
+        q.mesh.position.lerpVectors(stackedPos, q.openPos, unfoldPhase);
+      });
+
+      // Carte: escono in ordine dopo che il tabellone ha iniziato a muoversi
+      const propsPhase = smoothstep(0.38, 0.95, openProgress);
+      cardsGroup.position.lerpVectors(closedCardsPos, openCardsPos, propsPhase);
+      cardsGroup.scale.setScalar(THREE.MathUtils.lerp(0.65, 1.0, propsPhase));
+
+      cardMeshes.forEach((m, i) => {
+        const isDrawn = openProgress > 0.5 && i === drawnIndex;
+        const targetPos = isDrawn
+          ? new THREE.Vector3(0, 1.45, 1.35)
+          : new THREE.Vector3(0, i * 0.038, 0);
+        const targetRotX = isDrawn ? -0.42 : 0;
+        const targetRotZ = isDrawn && cardFlipped ? Math.PI : 0;
+
+        m.position.x = damp(m.position.x, targetPos.x, 6.5, dt);
+        m.position.y = damp(m.position.y, targetPos.y, 6.5, dt);
+        m.position.z = damp(m.position.z, targetPos.z, 6.5, dt);
+        m.rotation.x = damp(m.rotation.x, targetRotX, 6.5, dt);
+        m.rotation.z = damp(m.rotation.z, targetRotZ, 6.5, dt);
+      });
+
+      // Dadi in vetro trasparente
+      diceGroup.position.lerpVectors(closedDicePos, openDicePos, propsPhase);
+      diceGroup.scale.setScalar(THREE.MathUtils.lerp(0.65, 1.0, propsPhase));
+
+      [die1, die2].forEach((die, idx) => {
+        const bx = idx === 0 ? -0.75 : 0.75;
+        const bz = idx === 0 ? 0.25 : -0.25;
+        if (die.userData.rolling) {
+          die.userData.rollTime -= dt;
+          const progress = 1 - Math.max(0, die.userData.rollTime / 1.05);
+          const damping = Math.pow(1 - progress, 1.6);
+          die.rotation.x += die.userData.spinVel.x * damping * dt;
+          die.rotation.y += die.userData.spinVel.y * damping * dt;
+          die.rotation.z += die.userData.spinVel.z * damping * dt;
+          const bounce = Math.abs(Math.sin(progress * Math.PI * 2.5)) * (1 - progress) * 1.45;
+          die.position.set(bx, 0.48 + bounce, bz);
+          if (die.userData.rollTime <= 0) {
+            die.userData.rolling = false;
+            die.position.set(bx, 0.48, bz);
+          }
+        } else {
+          die.position.x = damp(die.position.x, bx, 7.0, dt);
+          die.position.y = damp(die.position.y, 0.48, 7.0, dt);
+          die.position.z = damp(die.position.z, bz, 7.0, dt);
+        }
+      });
+
+      if (transitionCam) {
+        camera.position.x = damp(camera.position.x, camGoalPos.x, 4.2, dt);
+        camera.position.y = damp(camera.position.y, camGoalPos.y, 4.2, dt);
+        camera.position.z = damp(camera.position.z, camGoalPos.z, 4.2, dt);
+        controls.target.x = damp(controls.target.x, camGoalTarget.x, 4.2, dt);
+        controls.target.y = damp(controls.target.y, camGoalTarget.y, 4.2, dt);
+        controls.target.z = damp(controls.target.z, camGoalTarget.z, 4.2, dt);
+        if (camera.position.distanceTo(camGoalPos) < 0.04) {
+          transitionCam = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+    });
+  </script>
+</body>
+</html>
